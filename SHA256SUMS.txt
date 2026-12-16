@@ -1,0 +1,1 @@
+c258d0ded00c77738ecaf27ead2047cab7efcaf7c1836818dab3702351effb0b  blazar-wallet-0.1.0-beta-windows-x86_64.zip

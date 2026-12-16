@@ -1,0 +1,68 @@
+# Blazar Wallet
+
+> **Beta · AI security-reviewed, not yet independently audited**
+
+Blazar Wallet is a desktop wallet for Windows. This repository holds the downloadable builds, checksums and docs only. It does not contain the wallet source code.
+
+## What it does
+
+- **Blazar Bot Chain (BBC):** see your balance, and send and receive BBC and BBC assets, with a transaction tracker.
+- **Other networks:** view, send and receive assets on Ethereum, Base, Polygon and Solana. Every send is previewed and confirmed by you.
+- **On-chain DEX (beta):** swap BBC and BBC assets on Blazar Bot Chain, and add or remove liquidity in pools.
+- **Staking:** stake and unstake BBC in the on-chain staking vault, and see your position (staked, warming up, unbonding).
+- **Atomic swaps:** Coming soon. They are not available in this release.
+- Your keys stay on your PC in an encrypted wallet file. The wallet talks only to 127.0.0.1 on your own computer.
+
+## Beta limits
+
+- DEX swaps are capped at **10 BBC per swap** and **50 BBC per rolling 24 hours**. These limits stay in place until there is an independent audit.
+- Start with small amounts, and back up your recovery phrase offline. There is no recovery if you lose it.
+
+## Download
+
+Get the latest build from the [Releases](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases) page:
+
+- `blazar-wallet-0.1.0-beta-windows-x86_64.zip`: Windows 10/11, 64-bit
+- `SHA256SUMS.txt`: the SHA-256 checksum of the zip
+
+### Install
+
+1. Unzip the file to a folder, for example `C:\BlazarWallet`. Keep `blazar-wallet.exe` and the `ui` folder together.
+2. Double-click `blazar-wallet.exe`. It opens the wallet in its own window.
+3. Ignore `start-blazar-wallet.cmd`. It points at one specific folder (`C:\Users\blazar\BlazarWallet`) on the developer's PC.
+
+### Windows SmartScreen warning
+
+This build is **not code-signed**, so Windows may show "Windows protected your PC". Check the SHA-256 first (below). If it matches, click **More info**, then **Run anyway**.
+
+### Verify the SHA-256
+
+In PowerShell, in the folder where you downloaded the zip:
+
+```powershell
+Get-FileHash .\blazar-wallet-0.1.0-beta-windows-x86_64.zip -Algorithm SHA256
+```
+
+Compare the result with the line for the zip in `SHA256SUMS.txt` on the same release. For v0.1.0-beta:
+
+```
+c258d0ded00c77738ecaf27ead2047cab7efcaf7c1836818dab3702351effb0b  blazar-wallet-0.1.0-beta-windows-x86_64.zip
+```
+
+The `blazar-wallet.exe` inside the zip has SHA-256:
+
+```
+06991ca5b8dda81e6803591d0602c6ec6585a1960c8e2ae8cdf4fc58f045592d
+```
+
+If a hash does not match, do not run the file.
+
+## You need your own BBC node (for now)
+
+There is no hosted public BBC server yet. To use BBC features, run your own Blazar Bot Chain node on the same PC. The wallet connects to a local node only (default `http://127.0.0.1:8645/rpc`). Node downloads and setup are in [cannergtfo-commits/blazar-bot-chain](https://github.com/cannergtfo-commits/blazar-bot-chain); the starter packs there include a ready mainnet node.
+
+Ethereum, Base, Polygon and Solana use public RPC providers and do not need a BBC node.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
