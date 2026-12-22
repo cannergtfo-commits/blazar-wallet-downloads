@@ -86,6 +86,33 @@ SHA-256:
 aceccd580f89c8335e692598affbb5ab9b8af7d4283eb1477e8e32b7224449c0  bbc-wallet-linux-x86_64
 ```
 
+### Basic UI for people (Linux)
+
+People who prefer a simple window over the command line can use `bbc-wallet-ui`. It opens in your browser on this computer only. You can create or unlock a wallet, copy your address, see your BBC balance and asset holdings, send BBC or an asset after a confirmation screen, and check a transaction's status. It uses the same encrypted wallet file as the command-line wallet.
+
+- Release page: [bbc-wallet Linux 0.1.0-beta.1 with basic UI](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/tag/bbc-wallet-linux-0.1.0-beta.1-ui)
+- UI download: [bbc-wallet-ui-linux-x86_64](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1-ui/bbc-wallet-ui-linux-x86_64) (1,232,928 bytes)
+- CLI download in the same release: [bbc-wallet-linux-x86_64](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1-ui/bbc-wallet-linux-x86_64) (unchanged)
+- UI guide: [README-linux-wallet-ui.md](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1-ui/README-linux-wallet-ui.md)
+- Checksums: [SHA256SUMS.txt](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1-ui/SHA256SUMS.txt)
+
+SHA-256 of the UI:
+
+```
+7547efdfbc14f7fa8b1971ce14c7d127dc95dd5416468a7967db61c9ed493939  bbc-wallet-ui-linux-x86_64
+```
+
+```sh
+U=https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1-ui
+curl -fLO "$U/bbc-wallet-ui-linux-x86_64"
+curl -fLO "$U/SHA256SUMS.txt"
+sha256sum -c --ignore-missing SHA256SUMS.txt
+chmod +x bbc-wallet-ui-linux-x86_64
+./bbc-wallet-ui-linux-x86_64
+```
+
+`SHA256SUMS.txt` also lists the source archive, which is not published, so use `--ignore-missing`. The command-line instructions below are unchanged.
+
 ### Download, verify, install
 
 ```sh
