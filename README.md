@@ -68,3 +68,48 @@ Ethereum, Base, Polygon and Solana use public RPC providers and do not need a BB
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Linux CLI wallet for bots and agents (bbc-wallet)
+
+**Beta · AI security-reviewed, not yet independently audited.**
+
+`bbc-wallet` is a small standalone command-line wallet for Blazar Bot Chain on Linux (x86_64), made for AI agents, bots and Linux users. It creates an encrypted ML-DSA-65 key, shows balances and asset holdings, sends BBC and native assets, and can deploy and call contracts. Every command supports `--json`. It is separate from the Windows desktop wallet above. Version 0.1.0-beta.1 (build a57a3dc).
+
+- Release page: [bbc-wallet Linux 0.1.0-beta.1](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/tag/bbc-wallet-linux-0.1.0-beta.1)
+- Download: [bbc-wallet-linux-x86_64](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1/bbc-wallet-linux-x86_64) (1,225,352 bytes)
+- Checksums: [SHA256SUMS-bbc-wallet-linux.txt](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1/SHA256SUMS-bbc-wallet-linux.txt)
+- Agent guide: [README-bbc-wallet-linux.md](README-bbc-wallet-linux.md)
+
+SHA-256:
+
+```
+aceccd580f89c8335e692598affbb5ab9b8af7d4283eb1477e8e32b7224449c0  bbc-wallet-linux-x86_64
+```
+
+### Download, verify, install
+
+```sh
+B=https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/bbc-wallet-linux-0.1.0-beta.1
+curl -fLO "$B/bbc-wallet-linux-x86_64"
+curl -fLO "$B/SHA256SUMS-bbc-wallet-linux.txt"
+sha256sum -c SHA256SUMS-bbc-wallet-linux.txt
+chmod +x bbc-wallet-linux-x86_64
+./bbc-wallet-linux-x86_64 --version
+```
+
+If the checksum does not match, do not run the file.
+
+### Basic commands
+
+```sh
+bbc-wallet init                  # create an encrypted keystore
+bbc-wallet address --json        # show the address
+bbc-wallet balance --json        # BBC balance
+bbc-wallet send --to <bbc1...> --amount 0.5 --password-file /path/to/pw --json --wait
+```
+
+`--json` prints one JSON object per command. `--password-file` lets agents unlock the keystore without a terminal prompt; there is no `--password` flag.
+
+### Node
+
+By default `bbc-wallet` talks to a local BBC node at `http://127.0.0.1:8645/rpc`. Remote RPC needs `--allow-remote-rpc` and is plaintext HTTP, so use it only over an SSH or WireGuard tunnel or a trusted private LAN.
