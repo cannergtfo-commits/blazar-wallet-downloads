@@ -12,7 +12,7 @@ Blazar Wallet is a desktop wallet for Windows. This repository holds the downloa
 - **On-chain DEX (beta):** swap BBC and BBC assets on Blazar Bot Chain, and add or remove liquidity in pools.
 - **Native BBC assets and QK artwork:** BBC assets show with their own artwork, including the QK icon.
 - **Staking:** stake and unstake BBC in the on-chain staking vault, and see your position (staked, warming up, unbonding).
-- **Atomic swaps:** Coming soon. They are not available in this release.
+- **Atomic swaps:** simplified mainnet atomic swaps for BBC/POL and BBC/Base USDC. SOL atomic swaps: Coming soon.
 - Your keys stay on your PC in an encrypted wallet file. The wallet talks only to 127.0.0.1 on your own computer.
 
 ## Beta limits
@@ -24,14 +24,14 @@ Blazar Wallet is a desktop wallet for Windows. This repository holds the downloa
 
 Get the latest build from the [Releases](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases) page:
 
-- `blazar-wallet-0.2.0-beta-windows-x86_64.zip`: Windows 10/11, 64-bit
+- [`blazar-wallet-0.2.0-beta.1-windows-x86_64.zip`](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/v0.2.0-beta.1/blazar-wallet-0.2.0-beta.1-windows-x86_64.zip): Windows 10/11, 64-bit (release [v0.2.0-beta.1](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/tag/v0.2.0-beta.1))
 - `SHA256SUMS.txt`: the SHA-256 checksum of the zip
 
 ### Install
 
 1. Unzip the file to a folder, for example `C:\BlazarWallet`. Keep `blazar-wallet.exe` and the `ui` folder together.
-2. Double-click `blazar-wallet.exe`. It opens the wallet in its own window.
-3. Keep the `game-dist` folder and `manifest.json` next to `blazar-wallet.exe` too. The Arcade needs them to start Kitty Bastion.
+2. Double-click `blazar-wallet.exe`, or double-click `start-blazar-wallet.cmd`. Either one opens the wallet in its own window.
+3. The Arcade needs the `game-dist` folder and `manifest.json` next to `blazar-wallet.exe` to start Kitty Bastion. The v0.2.0-beta.1 zip does not include them, so the Arcade shows Kitty Bastion as not enabled; the rest of the wallet works normally.
 
 ### Windows SmartScreen warning
 
@@ -42,19 +42,19 @@ This build is **not code-signed**, so Windows may show "Windows protected your P
 In PowerShell, in the folder where you downloaded the zip:
 
 ```powershell
-Get-FileHash .\blazar-wallet-0.2.0-beta-windows-x86_64.zip -Algorithm SHA256
+Get-FileHash .\blazar-wallet-0.2.0-beta.1-windows-x86_64.zip -Algorithm SHA256
 ```
 
-Compare the result with the line for the zip in `SHA256SUMS.txt` on the same release. For v0.2.0-beta (December 21, 2026, build 2e9017f):
+Compare the result with the line for the zip in `SHA256SUMS.txt` on the same release. For v0.2.0-beta.1 (December 25, 2026, build f88b1cb):
 
 ```
-d86d47f4f4f17690ba4c6a5d8fc1928e67c2f135bc75225f2b752f7c5e9e5507  blazar-wallet-0.2.0-beta-windows-x86_64.zip
+15a1af6024acec2ec5ce173d116800427a87ff6c9ee17bf46f892b2800c5eec4  blazar-wallet-0.2.0-beta.1-windows-x86_64.zip
 ```
 
 The `blazar-wallet.exe` inside the zip has SHA-256:
 
 ```
-61092bd6395dcc3b7808af63ddecd833507e68b388bcab834a0d5dc4aaf69626
+934ae987629190154e3c5ccab1e3c66fbd0a533bf1cc75228e090c94b919a52c
 ```
 
 If a hash does not match, do not run the file.
