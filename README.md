@@ -24,14 +24,14 @@ Blazar Wallet is a desktop wallet for Windows. This repository holds the downloa
 
 Get the latest build from the [Releases](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases) page:
 
-- [`blazar-wallet-0.2.0-beta.1-windows-x86_64.zip`](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/v0.2.0-beta.1/blazar-wallet-0.2.0-beta.1-windows-x86_64.zip): Windows 10/11, 64-bit (release [v0.2.0-beta.1](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/tag/v0.2.0-beta.1))
+- [`blazar-wallet-0.2.0-beta.1-windows-x86_64.zip`](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/download/v0.2.0-beta.1/blazar-wallet-0.2.0-beta.1-windows-x86_64.zip): Windows 10/11, 64-bit, 95,300,183 bytes (90.9 MB) (release [v0.2.0-beta.1](https://github.com/cannergtfo-commits/blazar-wallet-downloads/releases/tag/v0.2.0-beta.1))
 - `SHA256SUMS.txt`: the SHA-256 checksum of the zip
 
 ### Install
 
 1. Unzip the file to a folder, for example `C:\BlazarWallet`. Keep `blazar-wallet.exe` and the `ui` folder together.
 2. Double-click `blazar-wallet.exe`, or double-click `start-blazar-wallet.cmd`. Either one opens the wallet in its own window.
-3. The Arcade needs the `game-dist` folder and `manifest.json` next to `blazar-wallet.exe` to start Kitty Bastion. The v0.2.0-beta.1 zip does not include them, so the Arcade shows Kitty Bastion as not enabled; the rest of the wallet works normally.
+3. Keep the `game-dist` folder and `manifest.json` next to `blazar-wallet.exe` too. They are bundled in the v0.2.0-beta.1 zip, and the Arcade needs them to start Kitty Bastion.
 
 ### Windows SmartScreen warning
 
@@ -48,7 +48,7 @@ Get-FileHash .\blazar-wallet-0.2.0-beta.1-windows-x86_64.zip -Algorithm SHA256
 Compare the result with the line for the zip in `SHA256SUMS.txt` on the same release. For v0.2.0-beta.1 (December 25, 2026, build f88b1cb):
 
 ```
-15a1af6024acec2ec5ce173d116800427a87ff6c9ee17bf46f892b2800c5eec4  blazar-wallet-0.2.0-beta.1-windows-x86_64.zip
+4d7a5aab5ab16fc877df6679e343e55bef257cd5220912d14b2638cfcee1c8f6  blazar-wallet-0.2.0-beta.1-windows-x86_64.zip
 ```
 
 The `blazar-wallet.exe` inside the zip has SHA-256:
