@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blazar Wallet: minimal dapp example</title>
+<style>
+  :root { --bg:#0d1020; --card:#171b31; --line:#2a3055; --text:#e8eaf6; --muted:#9aa1c7; --accent:#7c6cff; --ok:#3ecf8e; --err:#ff6b7a; --warn:#ffc857; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  label { display:block; color: var(--muted); font-size: 13px; margin: 8px 0 4px; }
+  input { width:100%; padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#0f1326; color:var(--text); font-family: ui-monospace, Menlo, Consolas, monospace; }
+  button { padding: 9px 14px; border-radius: 8px; border: 0; background: var(--accent); color: white; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #2a3055; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  .kv { display:grid; grid-template-columns: 150px 1fr; gap: 6px 12px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .pill { display:inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: rgba(62,207,142,.15); color: var(--ok); }
+  .pill.err { background: rgba(255,107,122,.15); color: var(--err); }
+  .pill.warn { background: rgba(255,200,87,.15); color: var(--warn); }
+  pre { background:#0b0e1d; border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto; white-space: pre-wrap; word-break: break-all; margin: 10px 0 0; font-size: 12.5px; }
+  #log { max-height: 260px; overflow:auto; }
+  .muted { color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Blazar Wallet: minimal dapp</h1>
+  <p class="sub">Connect, read your address and balance, sign a login message, and send a small BBC transfer on Blazar Bot Chain mainnet.</p>
+
+  <section class="card">
+    <h2>1. Wallet</h2>
+    <div class="row">
+      <span id="provider-status" class="pill warn">Looking for Blazar Wallet…</span>
+      <span id="conn-status" class="pill warn">Not connected</span>
+      <button id="btn-connect" disabled>Connect</button>
+      <button id="btn-refresh" class="secondary" disabled>Refresh</button>
+      <button id="btn-disconnect" class="secondary" disabled>Disconnect</button>
+    </div>
+    <div class="kv" style="margin-top:14px">
+      <div>Extension version</div><div id="ext-version" class="mono">–</div>
+      <div>Address</div><div id="acct-address" class="mono">–</div>
+      <div>Wallet locked</div><div id="acct-locked">–</div>
+      <div>BBC balance (spendable)</div><div id="acct-balance" class="mono">–</div>
+      <div>Chain</div><div id="chain-info" class="mono">–</div>
+    </div>
+    <div id="assets" class="note"></div>
+    <p class="note">Serve this page over https, or http://localhost / http://127.0.0.1. It must be the top-level page, not an iframe.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. Sign a login message</h2>
+    <label for="game-id">Game ID (1–64 printable ASCII characters, no spaces)</label>
+    <input id="game-id" value="minimal-dapp" maxlength="64">
+    <div class="row" style="margin-top:10px">
+      <button id="btn-login" disabled>Sign login</button>
+    </div>
+    <p class="note">This demo makes a random nonce in the browser. A real app must get the nonce from its server and send the signature to the server for verification (see DEVELOPERS.md, section 7). A signature alone shown here proves nothing.</p>
+    <pre id="login-result" hidden></pre>
+  </section>
+
+  <section class="card">
+    <h2>3. Send a small BBC transfer</h2>
+    <label for="send-to">Recipient (bbc1q…)</label>
+    <input id="send-to" placeholder="bbc1q…" spellcheck="false">
+    <label for="send-amount">Amount (BBC)</label>
+    <input id="send-amount" value="0.001" inputmode="decimal">
+    <div class="row" style="margin-top:10px">
+      <button id="btn-send" disabled>Sign &amp; send</button>
+      <button id="btn-status" class="secondary" disabled>Check status</button>
+    </div>
+    <p class="note">The wallet shows an approval popup with the amount and fee. A returned transaction ID means the node accepted it, not that it is confirmed.</p>
+    <pre id="send-result" hidden></pre>
+  </section>
+
+  <section class="card">
+    <h2>Activity</h2>
+    <pre id="log" class="muted">No activity yet.</pre>
+  </section>
+
+  <footer>Beta · AI security-reviewed, not yet independently audited. The public Chrome Web Store version may lag the latest build.</footer>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const state = { blazar: null, connected: false, busy: false, lastTxid: null };
+  const logLines = [];
+
+  function log(msg, kind) {
+    const t = new Date().toLocaleTimeString();
+    logLines.unshift("[" + t + "] " + (kind ? kind.toUpperCase() + ": " : "") + msg);
+    $("log").textContent = logLines.slice(0, 100).join("\n");
+  }
+
+  function setPill(id, text, cls) {
+    const el = $(id);
+    el.textContent = text;
+    el.className = "pill " + cls;
+  }
+
+  function updateButtons() {
+    const has = !!state.blazar;
+    const ready = has && state.connected && !state.busy;
+    $("btn-connect").disabled = !has || state.connected || state.busy;
+    $("btn-refresh").disabled = !ready;
+    $("btn-disconnect").disabled = !ready;
+    $("btn-login").disabled = !ready;
+    $("btn-send").disabled = !ready;
+    $("btn-status").disabled = !ready || !state.lastTxid;
+  }
+
+  function errText(err) {
+    return err && err.message ? err.message : String(err);
+  }
+
+  // Run one wallet request at a time: only one approval popup can be open at once.
+  async function run(label, fn) {
+    if (state.busy) { log("Please wait for the current wallet request to finish.", "warn"); return undefined; }
+    state.busy = true;
+    updateButtons();
+    try {
+      return await fn();
+    } catch (err) {
+      log(label + " failed: " + errText(err), "error");
+      return undefined;
+    } finally {
+      state.busy = false;
+      updateButtons();
+    }
+  }
+
+  function detectProvider(waitMs) {
+    if (window.blazar && window.blazar.isBlazar) return Promise.resolve(window.blazar);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener("blazar#initialized", finish);
+        clearTimeout(timer);
+        resolve(window.blazar && window.blazar.isBlazar ? window.blazar : null);
+      };
+      const timer = setTimeout(finish, waitMs);
+      window.addEventListener("blazar#initialized", finish, { once: true });
+    });
+  }
+
+  function clearAccount() {
+    $("acct-address").textContent = "–";
+    $("acct-locked").textContent = "–";
+    $("acct-balance").textContent = "–";
+    $("assets").textContent = "";
+  }
+
+  async function refreshAccount() {
+    const b = state.blazar;
+    state.connected = await b.isConnected();
+    setPill("conn-status", state.connected ? "Connected" : "Not connected", state.connected ? "ok" : "warn");
+    if (!state.connected) { clearAccount(); updateButtons(); return; }
+
+    const acct = await b.getAccount();
+    $("acct-address").textContent = acct.address || "–";
+    $("acct-locked").textContent = acct.locked ? "Yes (unlock it in the wallet popup)" : "No";
+
+    const bal = await b.getBalance();
+    $("acct-balance").textContent = bal.formatted + " BBC (" + bal.baseUnits + " base units)";
+
+    try {
+      const assets = await b.getAssetBalances();
+      $("assets").textContent = assets.length
+        ? "Assets: " + assets.map((a) => (a.verifiedSymbol || a.assetId.slice(0, 10) + "…") + " " + a.balanceBase + " base units").join(" · ")
+        : "Assets: none reported.";
+    } catch (err) {
+      $("assets").textContent = "Assets: could not load (" + errText(err) + ")";
+    }
+
+    try {
+      const info = await b.getChainInfo();
+      $("chain-info").textContent = info.network + " · chain " + info.chainId + " · height " + (info.bestHeight == null ? "unknown" : info.bestHeight);
+    } catch (err) {
+      $("chain-info").textContent = "unavailable";
+    }
+    updateButtons();
+  }
+
+  function randomNonceHex() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  $("btn-connect").addEventListener("click", () => run("Connect", async () => {
+    const res = await state.blazar.connect();
+    log("Connected as " + res.address + " on " + res.network, "ok");
+    await refreshAccount();
+  }));
+
+  $("btn-refresh").addEventListener("click", () => run("Refresh", refreshAccount));
+
+  $("btn-disconnect").addEventListener("click", () => run("Disconnect", async () => {
+    await state.blazar.disconnect();
+    log("Disconnected this site.", "ok");
+    await refreshAccount();
+  }));
+
+  $("btn-login").addEventListener("click", () => run("Sign login", async () => {
+    const b = state.blazar;
+    const gameId = $("game-id").value.trim();
+    const nonce = randomNonceHex();
+    let issuedHeight = 0, expiresHeight = 0;
+    try {
+      const info = await b.getChainInfo();
+      if (Number.isSafeInteger(info.bestHeight) && info.bestHeight > 0) {
+        issuedHeight = info.bestHeight;
+        expiresHeight = info.bestHeight + 40;
+      }
+    } catch (_) { /* use 0/0 */ }
+
+    const signed = await b.signGameLogin({ gameId, nonce, issuedHeight, expiresHeight, ttlSecs: 3600 });
+    const out = $("login-result");
+    out.hidden = false;
+    out.textContent = JSON.stringify({
+      nonce,
+      address: signed.address,
+      publicKeyHex: signed.publicKeyHex,
+      signatureHex: signed.signatureHex,
+      context: signed.context,
+      issuedHeight: signed.issuedHeight,
+      expiresHeight: signed.expiresHeight,
+      ttlSecs: signed.ttlSecs,
+    }, null, 2);
+    log("Login message signed by " + signed.address, "ok");
+  }));
+
+  $("btn-send").addEventListener("click", () => run("Send", async () => {
+    const to = $("send-to").value.trim();
+    const amountBbc = $("send-amount").value.trim();
+    if (!/^bbc1[02-9ac-hj-np-z]+$/i.test(to)) { log("Enter a bbc1q… recipient address.", "warn"); return; }
+    if (!/^\d+(\.\d{1,18})?$/.test(amountBbc) || Number(amountBbc) <= 0) { log("Enter an amount greater than zero.", "warn"); return; }
+    const sent = await state.blazar.signAndSendTransaction({ type: "transfer", to, amountBbc });
+    state.lastTxid = sent.txid;
+    const out = $("send-result");
+    out.hidden = false;
+    out.textContent = "Submitted. txid: " + sent.txid + "\nMax fee (base units): " + sent.feeMaxBase;
+    log("Transfer submitted: " + sent.txid, "ok");
+  }));
+
+  $("btn-status").addEventListener("click", () => run("Status", async () => {
+    const s = await state.blazar.getTransactionStatus(state.lastTxid);
+    const out = $("send-result");
+    out.hidden = false;
+    let line;
+    if (s.receipt) line = "Receipt status: " + s.receipt.status + " · gas used " + s.receipt.gas_used;
+    else if (s.tx) line = "Seen by node, no receipt yet · confirmations " + s.tx.confirmations;
+    else line = "Not found yet (pending or unknown).";
+    out.textContent = "txid: " + s.txid + "\n" + line;
+    log("Status: " + line);
+  }));
+
+  async function init() {
+    state.blazar = await detectProvider(1500);
+    if (!state.blazar) {
+      setPill("provider-status", "Blazar Wallet not found", "err");
+      log("window.blazar is not available. Install or enable Blazar Wallet, and open this page over https or localhost.", "error");
+      updateButtons();
+      return;
+    }
+    const b = state.blazar;
+    setPill("provider-status", "Blazar Wallet detected", "ok");
+    $("ext-version").textContent = b.version || "unknown";
+    log("Provider detected, version " + b.version);
+
+    b.on("lock", () => {
+      log("Wallet locked.", "warn");
+      $("acct-locked").textContent = "Yes (unlock it in the wallet popup)";
+    });
+    b.on("accountsChanged", (payload) => {
+      const addr = payload && payload.address;
+      log("Account changed" + (addr ? " to " + addr : " (none available)") + ".", "warn");
+      if (state.connected && !state.busy) refreshAccount().catch((e) => log("Refresh failed: " + errText(e), "error"));
+    });
+
+    try {
+      await refreshAccount();
+    } catch (err) {
+      log("Could not read wallet state: " + errText(err), "error");
+    }
+    updateButtons();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
