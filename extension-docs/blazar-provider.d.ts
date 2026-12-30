@@ -1,7 +1,7 @@
 /**
- * TypeScript types for the Blazar Wallet Chrome extension provider (window.blazar), version 0.1.2.
+ * TypeScript types for the Blazar Wallet Chrome extension provider (window.blazar), version 0.1.3.
  * Beta · AI security-reviewed, not yet independently audited.
- * Derived from dist/inpage.js, dist/content.js and dist/background.js of the 0.1.2 build.
+ * Derived from dist/inpage.js, dist/content.js and dist/background.js of the 0.1.3 build.
  */
 
 export type Hex = string;
@@ -17,7 +17,7 @@ export interface ConnectResult {
 }
 
 export interface AccountResult {
-  address: BbcAddress;
+  address: BbcAddress | null;
   publicKeyHex: Hex | null;
   locked: boolean;
 }
@@ -123,7 +123,26 @@ export type ContractCallTx = TxCommon & {
   maxStorageDeposit?: BaseUnits;
 } & ({ valueBase?: BaseUnits; valueBbc?: never } | { valueBbc?: string; valueBase?: never });
 
-export type BlazarTx = TransferTx | AssetTransferTx | NftTransferTx | ContractCallTx;
+/** See PROVIDER.md for the deploy fields. */
+export type DeployTx = TxCommon & {
+  argsHex?: Hex;
+  saltHex?: Hex;
+  maxStorageDeposit?: BaseUnits;
+  valueBase?: "0";
+} & ({ codeHex: Hex; code?: never } | { code: Hex | Uint8Array | number[]; codeHex?: never }) & (
+  | { kind: "deploy"; type?: "deploy" }
+  | { type: "deploy"; kind?: "deploy" }
+);
+
+/** See PROVIDER.md for supported native module calls. */
+export type NativeCallTx = TxCommon & { type: "nativeCall"; maxStorageDeposit?: BaseUnits } & (
+  | { module: 5; method: 0 | 1 | "stake" | "unstake"; amountBase: BaseUnits }
+  | { module: 5; method: 0 | 1 | "stake" | "unstake"; amountBbc: string }
+  | { module: 5; method: 2 | 3 | "withdraw" | "claim" }
+  | { module: 1; method: 5 | "approve"; assetId: Hex; spender: BbcAddress; amountBase: BaseUnits; expiresAt: number | string }
+);
+
+export type BlazarTx = TransferTx | AssetTransferTx | NftTransferTx | ContractCallTx | DeployTx | NativeCallTx;
 
 export interface SignedTxResult {
   rawTxHex: Hex;
@@ -141,12 +160,16 @@ export interface LockEventPayload {
   address: null;
 }
 
-export interface AccountsChangedPayload {
-  address: BbcAddress | null;
+export type AccountsChangedPayload = BbcAddress[];
+
+export interface ChainChangedPayload {
+  chainId: number;
+  network: string;
+  genesisId: Hex;
 }
 
 export type BlazarMethod =
-  | "connect" | "disconnect" | "isConnected" | "getAccount" | "getChainInfo" | "getBalance"
+  | "connect" | "requestAccounts" | "disconnect" | "isConnected" | "getAccount" | "getChainInfo" | "getBalance"
   | "getAssetBalances" | "getTransactionStatus" | "signGameLogin" | "signMessage"
   | "signTransaction" | "signAndSendTransaction";
 
@@ -154,8 +177,10 @@ export interface BlazarProvider {
   readonly isBlazar: true;
   readonly version: string;
   readonly capabilities: readonly string[];
+  readonly features: readonly string[];
   request(args: { method: BlazarMethod | string; params?: Record<string, unknown> }): Promise<unknown>;
   connect(): Promise<ConnectResult>;
+  requestAccounts(): Promise<BbcAddress[]>;
   disconnect(): Promise<{ disconnected: true }>;
   isConnected(): Promise<boolean>;
   getAccount(): Promise<AccountResult>;
@@ -165,12 +190,21 @@ export interface BlazarProvider {
   getTransactionStatus(txid: Hex): Promise<TransactionStatusResult>;
   signGameLogin(params: GameLoginParams): Promise<GameLoginResult>;
   signMessage(message: string | number[] | Uint8Array): Promise<SignMessageResult>;
-  signTransaction(tx: BlazarTx): Promise<SignedTxResult>;
+  signTransaction(tx: DeployTx): Promise<SignedTxResult & { signedTxHex: Hex; codeHash: Hex; wasmBytes: number; saltHex: Hex; contractAddress: BbcAddress }>;
+  signTransaction(tx: BlazarTx): Promise<SignedTxResult & { signedTxHex: Hex }>;
   signAndSendTransaction(tx: BlazarTx): Promise<SentTxResult>;
   on(eventName: "lock", fn: (payload: LockEventPayload) => void): void;
   on(eventName: "accountsChanged", fn: (payload: AccountsChangedPayload) => void): void;
+  on(eventName: "chainChanged" | "networkChanged", fn: (payload: ChainChangedPayload) => void): void;
+  on(eventName: "disconnect", fn: (payload: { disconnected: true }) => void): void;
+  addListener(eventName: "lock", fn: (payload: LockEventPayload) => void): void;
+  addListener(eventName: "accountsChanged", fn: (payload: AccountsChangedPayload) => void): void;
+  addListener(eventName: "chainChanged" | "networkChanged", fn: (payload: ChainChangedPayload) => void): void;
+  addListener(eventName: "disconnect", fn: (payload: { disconnected: true }) => void): void;
+  addListener(eventName: string, fn: (payload: unknown) => void): void;
   on(eventName: string, fn: (payload: unknown) => void): void;
   removeListener(eventName: string, fn: (payload: unknown) => void): void;
+  removeAllListeners(eventName?: string): void;
 }
 
 declare global {

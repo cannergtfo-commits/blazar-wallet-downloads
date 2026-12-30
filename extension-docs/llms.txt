@@ -1,16 +1,16 @@
-# Blazar Wallet Chrome extension: agent integration reference (0.1.2)
+# Blazar Wallet Chrome extension: agent integration reference (0.1.3)
 
 Beta · AI security-reviewed, not yet independently audited.
 
 The public Chrome Web Store version may lag this build. Check `window.blazar.version`.
-Human guide: `DEVELOPERS.md`. Types: `blazar-provider.d.ts`. Example: `examples/minimal-dapp/index.html`.
-Source of truth: the extension 0.1.2 build (background.js sha256 9c10fd6c…34b2).
+Human guide: `DEVELOPERS.md`. Provider reference: `PROVIDER.md`. Types: `blazar-provider.d.ts`. Example: `examples/minimal-dapp/index.html`.
+Source of truth: the extension 0.1.3 build (background.js sha256 26112cc8…34ae).
 
 ## Environment
 
 - Provider: `window.blazar` (frozen). Injected at document_start on `https://*`, `http://localhost/*`, `http://127.0.0.1/*`, top-level frame only. Fires `window` event `blazar#initialized`.
 - BBC mainnet: chainId `3149922305` (0xbbc00001), genesis `738bb68601a098ef8b43da612ea0ffd414ddccbb2d5372c822780c050f2991bd`, 18 decimals, addresses `bbc1q…` (bech32m).
-- Explorer: https://explorer.blazarforce.net . Extension default RPC: http://127.0.0.1:8645/rpc
+- Explorer: https://explorer.blazarforce.net . Extension default RPC: https://rpc.blazarforce.net/rpc . Optional Local Node: http://127.0.0.1:8645/rpc
 - Signatures: ML-DSA-65. Public key 1952 bytes (3904 hex), signature 3309 bytes (6618 hex).
 - Pinned verified asset QK: `4382b24a92d2b295d1799f6c1aae4dc1a0e39b8e25468cc643ec1ef9a24dd298`, 18 decimals.
 
@@ -19,23 +19,25 @@ Source of truth: the extension 0.1.2 build (background.js sha256 9c10fd6c…34b2
 ```ts
 window.blazar = {
   isBlazar: true,
-  version: "0.1.2",
+  version: "0.1.3",
+  features: ["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin", "deploy", "signOnly", "nativeCall"],
   capabilities: ["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin"],
   request({ method, params }): Promise<any>,
-  connect(), disconnect(), isConnected(), getAccount(), getChainInfo(), getBalance(), getAssetBalances(),
+  connect(), requestAccounts(), disconnect(), isConnected(), getAccount(), getChainInfo(), getBalance(), getAssetBalances(),
   getTransactionStatus(txid), signGameLogin(params), signMessage(message),
   signTransaction(tx), signAndSendTransaction(tx),
-  on(eventName, fn), removeListener(eventName, fn),
+  on(eventName, fn), addListener(eventName, fn), removeListener(eventName, fn), removeAllListeners(eventName?),
 }
 ```
 
-Errors: every failure rejects with `Error`; no numeric codes. Match `err.message` loosely.
+Errors: every failure rejects with `Error`; most have a numeric `code` (see Errors worth handling). The client-side timeout has no code.
 
 ## Methods
 
 | Call | Params | Resolves to | Connected required | Popup |
 |---|---|---|---|---|
 | `isConnected()` | – | `boolean` | no | no |
+| `requestAccounts()` | – | `[address]`, or `[]` if already connected and wallet is locked | no | if not connected |
 | `disconnect()` | – | `{ disconnected: true }` | no | no |
 | `getChainInfo()` | – | `{ network, chainId, genesisId, bestHeight }` (bestHeight null if node unreachable) | no | no |
 | `connect()` | – | `{ address, publicKeyHex, chainId, network }` | no | yes (always) |
@@ -45,7 +47,7 @@ Errors: every failure rejects with `Error`; no numeric codes. Match `err.message
 | `getTransactionStatus(txid)` | 64-hex | `{ txid, tx: object\|null, receipt: object\|null }` | yes | no |
 | `signGameLogin(p)` | `{ gameId, nonce, ttlSecs?, issuedHeight?, expiresHeight? }` | `{ address, publicKeyHex, signatureHex, context: "BBC-GAME-SESSION/v1", issuedHeight, expiresHeight, ttlSecs }` | yes | yes |
 | `signMessage(m)` | string \| byte[] | `{ signatureHex, publicKeyHex, address, context: "BBC/v1/wallet-message" }` | yes | yes |
-| `signTransaction(tx)` | tx object | `{ rawTxHex, txid, sender, feeMaxBase }` (not broadcast) | yes | yes |
+| `signTransaction(tx)` | tx object | `{ rawTxHex, signedTxHex, txid, sender, feeMaxBase }` (not broadcast) | yes | yes |
 | `signAndSendTransaction(tx)` | tx object | `{ txid, rawTxHex, sender, feeMaxBase, simulation }` | yes | yes |
 
 Via `request`: `request({ method: "signAndSendTransaction", params: { tx } })`, `request({ method: "getTransactionStatus", params: { txid } })`, `request({ method: "signMessage", params: { message } })`, `request({ method: "signGameLogin", params: {...} })`.
@@ -85,7 +87,7 @@ Common optional: `gasLimit` (int 1..30000000, treated as a minimum), `validUntil
 | assetTransfer | 196,570 | 285,690 |
 | nftTransfer | 221,730 | 310,850 |
 
-- contractCall: floor 800,000 (1,200,000 for Kitty vault `claim`) or your `gasLimit`. Auto-sized to simulated gas_used × 1.25 only when the player's RPC is exactly `http://127.0.0.1:8645/rpc`. On any other RPC there is no auto-sizing (G-3): **pass an explicit `gasLimit`**.
+- contractCall: floor 800,000 (1,200,000 for Kitty vault `claim`) or your `gasLimit`. Auto-sized to simulated gas_used × 1.25 only when the player's RPC is a local node (`127.0.0.1`, `localhost` or `[::1]`). On any other RPC, including the default public RPC, there is no auto-sizing (G-3): **pass an explicit `gasLimit`**.
 - A dapp `gasLimit` is never lowered. Auto gas capped at 5,000,000 unless the floor is higher.
 - Fee = gasLimit × max_fee_per_gas. Fee ≤ 10 BBC; maxStorageDeposit ≤ 10 BBC; fee + maxStorageDeposit ≤ 10 BBC.
 
@@ -117,12 +119,17 @@ Server must: issue and burn a single-use nonce bound to the address; check addre
 ## Events
 
 ```js
-blazar.on("lock", p => {});            // p = { locked: true, address: null }; followed by accountsChanged { address: null }
-blazar.on("accountsChanged", p => {}); // p = { address: string | null }
+blazar.on("lock", p => {});            // p = { locked: true, address: null }; followed by accountsChanged []
+blazar.on("accountsChanged", accounts => {}); // accounts = [address] or []
+blazar.on("chainChanged", p => {});   // p = { chainId, network, genesisId }
+blazar.on("networkChanged", p => {}); // same as chainChanged
+blazar.on("disconnect", p => {});     // p = { disconnected: true }
 ```
-Only connected origins, top-level frames. No connect/disconnect/revoke/chainChanged events; no unlock event. Clear sessions on lock/accountsChanged.
+Only connected origins, top-level frames. See PROVIDER.md for details. Clear sessions on lock/accountsChanged/disconnect.
 
 ## Errors worth handling
+
+Codes: `4001` user rejected; `4100` not authorized (not connected, or locked); `4200` unsupported method; `4900` extension unavailable; `4901` chain mismatch; `-32002` previous submission has unknown outcome; `-32005` rate limited; `-32602` invalid parameters; `-32603` other internal error.
 
 - `Site is not connected. Call window.blazar.connect() first.`
 - `Another approval request is already pending.`

@@ -4,9 +4,9 @@ Integrate websites, games and apps with the Blazar Wallet Chrome extension throu
 
 **Beta · AI security-reviewed, not yet independently audited.**
 
-> **Version note.** This guide describes extension **0.1.2** (the build with the Claim QK and gas fixes, `background.js` SHA-256 `9c10fd6c…34b2`). The version on the public Chrome Web Store may lag behind this build. Check `window.blazar.version` at runtime, and check `"gameLogin"` in `window.blazar.capabilities` before you rely on newer features.
+> **Version note.** This guide describes extension **0.1.3** (`background.js` SHA-256 `26112cc8…34ae`). The version on the public Chrome Web Store may lag behind this build. Check `window.blazar.version` at runtime, and check `"gameLogin"` in `window.blazar.capabilities` before you rely on newer features.
 
-Every method, parameter, return field, event and error string below comes from the 0.1.2 source (`dist/inpage.js`, `dist/content.js`, `dist/background.js`, `dist/lib/*.js`) and from the Kitty Bastion integration (`game/src/wallet/extension-bridge.ts` @ `6435b57`, `game/server/kitty/auth.ts`).
+Every method, parameter, return field, event and error string below comes from the extension source (`dist/inpage.js`, `dist/content.js`, `dist/background.js`, `dist/lib/*.js`) and from the Kitty Bastion integration (`game/src/wallet/extension-bridge.ts` @ `6435b57`, `game/server/kitty/auth.ts`).
 
 ---
 
@@ -27,6 +27,7 @@ Every method, parameter, return field, event and error string below comes from t
 13. [Security best practices for dapps](#13-security-best-practices-for-dapps)
 14. [Troubleshooting](#14-troubleshooting)
 15. [Known gaps and inconsistencies](#15-known-gaps-and-inconsistencies)
+16. [Provider reference for 0.1.3](#16-provider-reference-for-013)
 
 ---
 
@@ -39,9 +40,9 @@ With it, your page can:
 - ask the player to connect, and read the connected address;
 - read the BBC balance, asset balances and chain info;
 - have the player sign a **game login** (`BBC-GAME-SESSION/v1`) that your server verifies, or sign a plain message;
-- ask the player to sign, or sign and broadcast, a BBC transfer, an asset transfer, an NFT transfer or a contract call;
+- ask the player to sign, or sign and broadcast, a BBC transfer, an asset transfer, an NFT transfer, a contract call, a contract deployment or a supported staking or asset approval call;
 - look up a transaction and its receipt;
-- react when the wallet locks or the account changes.
+- react when the wallet locks, the account changes, the RPC endpoint changes or the site disconnects.
 
 Every signature and transaction opens an approval popup that the player must approve. Your page never sees keys or the recovery phrase.
 
@@ -60,7 +61,7 @@ The provider is not tied to any one game. Any site that meets the origin rules c
 | BBC decimals | 18 (1 BBC = 10^18 base units) |
 | Signature scheme | ML-DSA-65 (post-quantum). Public key 1,952 bytes, signature 3,309 bytes |
 | Explorer | https://explorer.blazarforce.net (address pages look like `https://explorer.blazarforce.net/#/address/<bbc1q…>`) |
-| Default node RPC used by the extension | `http://127.0.0.1:8645/rpc` (the player's own local node; the player can set another RPC in the extension settings) |
+| Default node RPC used by the extension | `https://rpc.blazarforce.net/rpc` (the public BBC RPC; the player can choose **Local Node**, `http://127.0.0.1:8645/rpc`, or another HTTPS RPC for BBC mainnet in the extension settings) |
 | Pinned verified asset | QK, asset ID `4382b24a92d2b295d1799f6c1aae4dc1a0e39b8e25468cc643ec1ef9a24dd298`, 18 decimals |
 
 ---
@@ -161,16 +162,17 @@ A complete single-file page is in [`examples/minimal-dapp/index.html`](examples/
 | Property | Value |
 |---|---|
 | `isBlazar` | `true` |
-| `version` | `"0.1.2"` |
+| `version` | `"0.1.3"` |
 | `capabilities` | `["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin"]` |
+| `features` | `["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin", "deploy", "signOnly", "nativeCall"]` |
 | `request({ method, params })` | Generic entry point. Same result as the named helpers. |
-| named helpers | `connect`, `disconnect`, `isConnected`, `getAccount`, `getChainInfo`, `getBalance`, `getAssetBalances`, `getTransactionStatus`, `signGameLogin`, `signMessage`, `signTransaction`, `signAndSendTransaction` |
-| `on(eventName, fn)` | Subscribe to `"lock"` or `"accountsChanged"` |
-| `removeListener(eventName, fn)` | Unsubscribe |
+| named helpers | `connect`, `requestAccounts`, `disconnect`, `isConnected`, `getAccount`, `getChainInfo`, `getBalance`, `getAssetBalances`, `getTransactionStatus`, `signGameLogin`, `signMessage`, `signTransaction`, `signAndSendTransaction` |
+| `on(eventName, fn)` | Subscribe to `"lock"`, `"accountsChanged"`, `"chainChanged"`, `"networkChanged"` or `"disconnect"`. `addListener` is an alias. |
+| `removeListener(eventName, fn)` | Unsubscribe. `removeAllListeners(eventName?)` removes all listeners for an event, or for all events. |
 
-There is no EIP-1193 style API: no `enable`, no `eth_*` methods, and no numeric error codes. Errors are plain `Error` objects with a message string.
+`requestAccounts()` is an EIP-1193-style alias. There is no `enable` and there are no `eth_*` methods. Errors are `Error` objects with a message string and, in most cases, a numeric `code`.
 
-Under the hood, `request` posts `{ target: "blazar-content", id, method, params }` to the page. The content script only forwards the 12 methods listed above; anything else is rejected with `Unsupported method: <name>`. A request that gets no answer within 5 minutes 15 seconds rejects with `Blazar Wallet request timed out.`
+Under the hood, `request` posts `{ target: "blazar-content", id, method, params }` to the page. The content script only forwards the 13 methods listed above; anything else is rejected with `Unsupported method: <name>`. A request that gets no answer within 5 minutes 15 seconds rejects with `Blazar Wallet request timed out.`
 
 ---
 
@@ -184,7 +186,7 @@ Under the hood, `request` posts `{ target: "blazar-content", id, method, params 
 | `disconnect()` | none | `{ disconnected: true }` | no | no |
 | `getChainInfo()` | none | `{ network, chainId, genesisId, bestHeight }` (`bestHeight` is `null` if the node could not be reached) | no | no |
 | `connect()` | none | `{ address, publicKeyHex, chainId, network }` | no | **yes** |
-| `getAccount()` | none | `{ address, publicKeyHex, locked }`. While locked, `address` is the address recorded at connect time and `publicKeyHex` is `null`. | yes | no |
+| `getAccount()` | none | `{ address, publicKeyHex, locked }`. While locked, `address` and `publicKeyHex` are `null`. | yes | no |
 | `getBalance()` | none | `{ baseUnits, formatted, raw }`. `baseUnits` is the **spendable** balance. Works while locked. | yes | no |
 | `getAssetBalances()` | none | Array of `{ assetId, balanceBase, decimals, verifiedSymbol, raw }` | yes | no |
 | `getTransactionStatus(txid)` | 64-hex txid (upper or lower case) | `{ txid, tx, receipt }`; `tx` or `receipt` is `null` when the node does not have it | yes | no |
@@ -223,7 +225,7 @@ await blazar.request({ method: "signMessage", params: { message: "hello" } });
 
 - A connection is stored **per origin** (scheme + host + port), together with the address that was active when the player approved.
 - `connect()` always opens the approval popup, even if the site is already connected. Call `isConnected()` first to avoid an extra popup.
-- Every method except `isConnected`, `disconnect`, `getChainInfo` and `connect` requires the site to be connected. Otherwise it fails with `Site is not connected. Call window.blazar.connect() first.`
+- Every method except `isConnected`, `disconnect`, `getChainInfo`, `connect` and `requestAccounts` requires the site to be connected. Otherwise it fails with `Site is not connected. Call window.blazar.connect() first.`
 - `disconnect()` removes the calling origin from the connected-sites list. It does not open a popup.
 - The player can remove a site from the extension popup, **Sites** tab, **Revoke** button. After a revoke, the site's next request fails with the "not connected" error.
 - Replacing the wallet (create or import over an existing one) clears all connected sites.
@@ -545,7 +547,7 @@ await blazar.signAndSendTransaction({
 
 ### 8.5 Results and confirmation
 
-- `signTransaction` returns `{ rawTxHex, txid, sender, feeMaxBase }`. It does not broadcast. The provider has no method to broadcast a raw transaction later.
+- `signTransaction` returns `{ rawTxHex, signedTxHex, txid, sender, feeMaxBase }`, where `signedTxHex` is an alias of `rawTxHex`. It does not broadcast. The provider has no method to broadcast a raw transaction later.
 - `signAndSendTransaction` simulates the signed transaction first. Only an explicit `ok === true` with no non-success status is broadcast; otherwise it fails with `Transaction simulation failed: <reason>`. Nothing is sent in that case. Then it returns `{ txid, rawTxHex, sender, feeMaxBase, simulation }`.
 - A txid means the node accepted the transaction, not that it succeeded on chain. Poll `getTransactionStatus(txid)`:
 
@@ -580,8 +582,8 @@ The wallet picks the gas limit and fee before it shows the approval popup, and s
 
 **Contract calls** have execution costs the wallet cannot compute locally. The default floor is 800,000 (1,200,000 for a Kitty vault `claim`), or your `gasLimit` if you pass one.
 
-- When the player's extension uses the default local node (`http://127.0.0.1:8645/rpc`), the wallet dry-runs the call and sizes gas to simulated `gas_used` + 25%.
-- **When the player uses any other RPC, contract calls get no automatic sizing** (known item G-3). The floor is used as is. If it is too low, the transaction fails after approval with `Transaction simulation failed: GasLimitTooLow`. **Pass an explicit `gasLimit` that comfortably covers your contract call.**
+- When the player's extension uses a local node (`http://127.0.0.1`, `http://localhost` or `http://[::1]`), the wallet dry-runs the call and sizes gas to simulated `gas_used` + 25%.
+- **When the player uses any other RPC, including the default public BBC RPC, contract calls get no automatic sizing** (known item G-3). The floor is used as is. If it is too low, the transaction fails after approval with `Transaction simulation failed: GasLimitTooLow`. **Pass an explicit `gasLimit` that comfortably covers your contract call.**
 
 Other limits:
 
@@ -609,30 +611,72 @@ Other limits:
 blazar.on("lock", (payload) => {
   // payload: { locked: true, address: null }
 });
-blazar.on("accountsChanged", (payload) => {
-  // payload: { address: "bbc1q…" | null }
+blazar.on("accountsChanged", (accounts) => {
+  // accounts: ["bbc1q…"] or []
+});
+blazar.on("chainChanged", (chain) => {
+  // chain: { chainId, network, genesisId }
+});
+blazar.on("disconnect", (payload) => {
+  // payload: { disconnected: true }
 });
 ```
 
+Register with `window.blazar.on(event, listener)` or the alias `addListener`. Remove with `removeListener(event, listener)` or `removeAllListeners(event?)`.
+
 | Event | Payload | When |
 |---|---|---|
-| `lock` | `{ locked: true, address: null }` | The player locks the wallet, or auto-lock fires (default 15 minutes). Followed by `accountsChanged` with `{ address: null }`. |
-| `accountsChanged` | `{ address: string \| null }` | Sent with a lock (address `null`), and when the wallet is replaced by a create/import (address `null`). |
+| `accountsChanged` | `[address]` or `[]` | Connect approved (`[address]`, that origin only); wallet unlocked (`[address]`); wallet created or imported (`[address]`); wallet locked or auto-locked (`[]`); site disconnected or revoked (`[]`). |
+| `chainChanged` | `{ chainId, network, genesisId }` | The user changes the RPC endpoint in settings, or answers the one-time migration notice with Restore Local Node, and the endpoint changes. Version 0.1.3 is mainnet-only (chain id 3149922305, genesis 738bb686...), so the payload always names mainnet; there is no regtest/testnet mode. |
+| `networkChanged` | same as `chainChanged` | Sent together with `chainChanged` (the staking site listens for this name). |
+| `disconnect` | `{ disconnected: true }` | The site calls `disconnect()`, or the user revokes the site in the wallet. |
 
-Details:
+Event delivery is bound to the origin: the background records each tab id together with the origin that used the provider, drops the record when the tab navigates or closes, and sends every event with `targetOrigin` and `{ frameId: 0 }`. The content script relays an event only when `targetOrigin` equals `window.location.origin` and the page is the top-level frame. So if a tab that used a connected site navigates to another site, the new site does not receive the old site's events.
 
-- Events go only to **connected** origins, and only to top-level frames.
-- The payload is always an object with an `address` field. It is not a bare string or array.
-- There is **no event for connect, disconnect or revoke**. If the player revokes your site, you find out when the next request fails with `Site is not connected…`.
-- There is no `chainChanged` event. The extension is mainnet only.
-- Unlocking does not emit an event.
-- On `lock` or `accountsChanged`, drop any server session you tied to the old address and ask the player to sign in again. The Kitty bridge does this.
+Lock and auto-lock are also delivered over the content script's `blazar-events` port, which the background accepts only from a top-level frame of this extension and uses only for origins that are connected. On that path the lock notification is sent as a `lock` event `{ locked: true, address: null }` followed by `accountsChanged` `[]`.
+
+`accountsChanged` on an account switch is sent only to origins that have approved the newly active account. Switching to an account a site has not approved does not reveal that account to the site; the site's requests then fail with 4100 ("Active account is not connected to this site...") until the site calls `connect()` and the user approves that account.
+
+Events go only to origins that are connected, and only to top-level pages in tabs that have used the provider. Every tab of the same origin receives them. Other origins never see another site's events, and a site that is not connected receives nothing.
+
+A locked wallet reports `accountsChanged` as `[]` but does **not** remove the site's connection: `isConnected()` stays `true`, and `getAccount()` returns `{ address: null, publicKeyHex: null, locked: true }`: no address is returned while locked. Sites that treat `[]` as a disconnect should re-check `isConnected()` (Blazar Bazaar clears its local session on `[]` and the user can reconnect later).
+
+```js
+window.blazar.on("accountsChanged", (accounts) => { /* [] means locked or disconnected */ });
+window.blazar.on("chainChanged", ({ chainId, network, genesisId }) => { /* re-read state */ });
+window.blazar.on("disconnect", () => { /* clear local session */ });
+```
+
+Other details:
+
+- `lock` is sent when the player locks the wallet or auto-lock fires (default 15 minutes).
+- Version 0.1.2 sent `accountsChanged` as an object with an `address` field. As of 0.1.3 the payload is an array.
+- On `lock`, `accountsChanged` or `disconnect`, drop any server session you tied to the old address and ask the player to sign in again. The Kitty bridge does this.
 
 ---
 
 ## 12. Errors
 
-Every failure rejects with an `Error`. There are no numeric codes; match on `err.message`. Messages are not a stable API, so match loosely (for example `/rejected|closed/i`) and always handle unknown errors.
+Every failure rejects with an `Error`. Since 0.1.3, most errors carry a numeric `code`; see [Numeric error codes](#provider-error-codes). The client-side timeout has no code. You can also match on `err.message`, but messages are not a stable API, so match loosely (for example `/rejected|closed/i`) and always handle unknown errors.
+
+<a id="provider-error-codes"></a>
+### Numeric error codes
+
+Rejected promises are `Error` objects with a numeric `code`:
+
+| Code | Meaning |
+|---|---|
+| `4001` | User rejected the request in the approval popup. |
+| `4100` | Not authorized: site not connected, or wallet locked / must be unlocked. |
+| `4200` | Unsupported method. |
+| `4900` | Extension unavailable (for example the extension was reloaded; reload the page). |
+| `4901` | Chain mismatch: the request names a different chain/network, or the node failed the chain-identity check. |
+| `-32002` | A previous submission has an unknown outcome and must be resolved first. |
+| `-32005` | Rate limited: too many approval requests from this site (more than 5 in 30 seconds). |
+| `-32602` | Invalid parameters or transaction shape. |
+| `-32603` | Other internal error (including simulation failures and node errors). |
+
+Client-side timeout (about 5 minutes 15 seconds, longer than the 5-minute approval expiry) rejects with `Error("Blazar Wallet request timed out.")` and no code.
 
 ### Provider and transport
 
@@ -709,7 +753,7 @@ Kitty vault `claim` calls can also fail with claim-specific messages such as `Cl
 4. **Treat one approval at a time.** Serialize wallet requests in your UI.
 5. **Handle lock and account changes.** Clear sessions on `lock` and `accountsChanged`.
 6. **Explain what the player is signing.** Contract calls other than Kitty claims get a generic approval, so show the action, amount and recipient in your own UI first.
-7. **Pass explicit `gasLimit` for contract calls** so they work for players who use a custom RPC.
+7. **Pass explicit `gasLimit` for contract calls** so they work for players who use the public RPC or a custom RPC.
 8. **Use HTTPS** in production, and keep your pages free of third-party scripts that could request signatures in the player's name.
 9. **Never ask players for a recovery phrase or password.** The extension never needs your site to handle either.
 
@@ -720,13 +764,13 @@ Kitty vault `claim` calls can also fail with claim-specific messages such as `Cl
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | `window.blazar` is undefined | Extension not installed or disabled; page is `file://` or non-local `http://`; loaded before injection finished | Serve over https or localhost; wait for `blazar#initialized`; check `chrome://extensions` |
-| Features missing or old behavior | The installed version is older than 0.1.2 (the Chrome Web Store version may lag) | Check `window.blazar.version` |
+| Features missing or old behavior | The installed version is older than 0.1.3 (the Chrome Web Store version may lag) | Check `window.blazar.version` |
 | `Dapp requests are only accepted from a top-level page frame.` | Your app runs inside an iframe | Run the wallet flow in the top-level page |
 | `Site is not connected…` | Never connected, disconnected, revoked, or wallet replaced | Call `connect()` again |
 | `Another approval request is already pending.` | Two requests at once, or an old popup still open | Serialize requests; ask the player to finish or close the open popup |
 | `Blazar Wallet extension unavailable.` | Extension was reloaded or updated while the page was open | Refresh the page |
-| `Transaction simulation failed: GasLimitTooLow` | Gas limit below what the transaction needs. Seen with asset transfers in older builds, and possible for contract calls on a custom RPC (G-3). | Update to 0.1.2. For contract calls, pass a higher explicit `gasLimit`. Nothing was sent. |
-| `BBC RPC error (bbc_call): unknown param` (or a node error mentioning `unknown param`) | A request to the node used a parameter name the node does not accept, e.g. `contract` instead of `address` for `bbc_call`. This was a bug in an earlier 0.1.2 build and is fixed in the current one. | Make sure the player reloaded the latest 0.1.2 build. Dapps cannot call the node through the provider, so this only appears if your own server or tooling calls the node directly: `bbc_call` takes `address`, `entry`, `args` and optional `gas_limit`. |
+| `Transaction simulation failed: GasLimitTooLow` | Gas limit below what the transaction needs. Seen with asset transfers in older builds, and possible for contract calls on the public RPC or a custom RPC (G-3). | Update to 0.1.3. For contract calls, pass a higher explicit `gasLimit`. Nothing was sent. |
+| `BBC RPC error (bbc_call): unknown param` (or a node error mentioning `unknown param`) | A request to the node used a parameter name the node does not accept, e.g. `contract` instead of `address` for `bbc_call`. This was a bug in an earlier 0.1.2 build and is fixed in the current one. | Make sure the player reloaded the latest 0.1.3 build. Dapps cannot call the node through the provider, so this only appears if your own server or tooling calls the node directly: `bbc_call` takes `address`, `entry`, `args` and optional `gas_limit`. |
 | `BadEntry` | A contract view or entry name does not exist on that contract, e.g. calling `claimed` when the contract exports `claimed_of`. This was the second Claim QK bug in an earlier build. | Check the contract's exported entry names. For your own node calls, use the exact exported name. |
 | `Transaction validUntil is too close or already expired.` | A deadline (for example a purchase intent deadline) is less than 5 blocks ahead | Request a fresh intent from your server |
 | Login verification fails on the server | Origin, game ID, chain ID or genesis differ from what the wallet signed; nonce reused or expired; heights not 0/0 or issued+40 | Compare server config with the page's real origin; issue a fresh nonce; send back the `issuedHeight`/`expiresHeight`/`ttlSecs` returned by `signGameLogin` |
@@ -736,19 +780,274 @@ Kitty vault `claim` calls can also fail with claim-specific messages such as `Cl
 
 ## 15. Known gaps and inconsistencies
 
-These come from reading the 0.1.2 code. They are documented so builders are not surprised.
+These come from reading the extension code. They are documented so builders are not surprised.
 
-- **No numeric error codes.** Errors are message strings only.
-- **No events for connect, disconnect or revoke.** Only `lock` and `accountsChanged` exist.
+- The client-side request timeout rejects with no numeric error code.
+- **`accountsChanged` changed in 0.1.3.** Its payload is now an array of addresses. Older code that reads `payload.address` needs to be updated.
 - **`connect()` always prompts**, even when already connected.
 - **`getAssetBalances()`** returns at most 50 holdings, returns `[]` on node errors, and reports `decimals: 0` for assets other than QK unless the node supplies `decimals`.
 - **`getChainInfo()`** silently falls back to pinned mainnet values with `bestHeight: null` when the node cannot be reached.
 - **`assetDecimals`** is accepted by older integrations but ignored.
 - **`signTransaction`** returns a signed raw transaction, but the provider cannot broadcast it later.
 - **Decoded contract-call approvals** exist only for the Kitty Bastion Rewards Vault `claim`.
-- **Contract-call gas** is not auto-sized when the player uses a non-default RPC (G-3).
+- **Contract-call gas** is not auto-sized when the player uses the default public RPC or another remote RPC (G-3).
 - **Helper vs `request` shapes differ** for transactions (`signAndSendTransaction(tx)` vs `params.tx`).
 - **Revoking a site does not cancel an approval popup that is already open** (known item KX-9, low).
+
+---
+
+## 16. Provider reference for 0.1.3
+
+This section is also available as [PROVIDER.md](PROVIDER.md).
+
+This describes Chrome extension 0.1.3.
+
+The extension injects a frozen `window.blazar` object. `isBlazar` is `true`. Pages never receive keys, seeds, or the recovery phrase.
+
+### Feature detection
+
+```js
+const p = window.blazar;
+if (p?.isBlazar && p.features?.includes("deploy") && p.features.includes("signOnly")) {
+  // BBC Deployer can use deploy + sign-only
+}
+```
+
+| Property | Value |
+|---|---|
+| `isBlazar` | `true` |
+| `version` | `"0.1.3"` |
+| `capabilities` | `["transfer","assetTransfer","contractCall","nftTransfer","gameLogin"]` (unchanged from 0.1.2) |
+| `features` | `["transfer","assetTransfer","contractCall","nftTransfer","gameLogin","deploy","signOnly","nativeCall"]` |
+
+`features` is the additive list. `capabilities` is kept exactly as in 0.1.2 so existing dapps see no change. Note that `nativeCall` is listed in `features` only.
+
+### Existing methods (unchanged)
+
+- `connect()` → `{ address, publicKeyHex, chainId, network }`
+- `disconnect()` → `{ disconnected: true }`
+- `isConnected()` → `boolean`
+- `getAccount()` → `{ address, publicKeyHex, locked }`
+- `getChainInfo()` → `{ network, chainId, genesisId, bestHeight }`
+- `getBalance()` → balance object
+- `getAssetBalances()` → the active account's Module 1 asset balances
+- `getTransactionStatus(txid)` → status of a transaction by txid
+- `signGameLogin({ gameId, nonce, issuedHeight, expiresHeight, ttlSecs })` → game session login signature, domain `BBC-GAME-SESSION/v1` (used by Kitty Bastion). Miner keystore accounts are restricted to plain BBC transfers on sites by default; full dapp signing for such an account is an opt-in in Settings.
+- `signMessage(message)` → `{ signatureHex, publicKeyHex, address, context }`
+- `signAndSendTransaction(tx)` → `{ txid, rawTxHex, sender, feeMaxBase, simulation }`
+- `request({ method, params })`
+- `on(event, fn)` / `removeListener(event, fn)`
+
+Errors reject with an `Error` whose `message` is unchanged from earlier versions (for example `"User rejected the request."`). Since 0.1.3 the error also carries a numeric `code` (see **Errors** below).
+
+### `signTransaction(tx)`
+
+Same approval flow as `signAndSendTransaction`, including the decoded quote. The wallet signs and **does not broadcast**.
+
+Returns:
+
+```js
+{
+  rawTxHex,      // signed canonical transaction bytes, hex (no 0x)
+  signedTxHex,   // same bytes; alias for dapps that look for this name
+  txid,          // BBC txid hex
+  sender,        // sender address on the active network
+  feeMaxBase     // max fee in base units, decimal string
+}
+```
+
+The approval popup states that the site receives the signed transaction and could broadcast it later. `bbc_simulate` on a local node accepts `rawTxHex`.
+
+### Deploy transactions
+
+`signTransaction` and `signAndSendTransaction` both accept a deploy. Use `kind: "deploy"` or `type: "deploy"`.
+
+```js
+await window.blazar.signTransaction({
+  kind: "deploy",
+  codeHex: wasmHex,              // or `code` / `wasm` as hex or bytes
+  argsHex: constructorArgsHex,   // or `initArgsHex` / `constructorArgs`
+  saltHex: optional32ByteHex,    // generated if omitted
+  gasLimit: 4000000,
+  maxStorageDeposit: "5000000000000000000",
+  valueBase: "0",                // BBC deploy has no separate value field; must be 0 or omitted
+  chainId: 3149922305,           // optional; rejected if it does not match the active network
+  genesisId: "738bb68601a098ef8b43da612ea0ffd414ddccbb2d5372c822780c050f2991bd"
+});
+```
+
+The wallet builds `Action::DeployContract { code, init_args, salt }` and signs with ML-DSA-65. The signing message binds chain id, genesis id, and scheme id. Code hash is `H("BBC/v1/contract-code", code)`. WASM size is capped at the chain parameter `MAX_CODE_BYTES` (192 KiB). Constructor args are capped at 64 KiB.
+
+Sign-only deploy returns the common sign-only fields plus:
+
+```js
+{
+  codeHash,
+  wasmBytes,
+  saltHex,
+  contractAddress
+}
+```
+
+`signAndSendTransaction` for deploy still simulates, then broadcasts, and also returns `simulation`.
+
+### Existing transaction kinds
+
+These keep the 0.1.1 shapes:
+
+- transfer: `{ type: "transfer", to, amountBase }` or `amountBbc`
+- contractCall: `{ type: "contractCall", contract, entry, argsHex, valueBase, maxStorageDeposit, gasLimit }`
+- nftTransfer: `{ type: "nftTransfer", collId, itemId, to, amount, maxStorageDeposit, gasLimit }`
+
+### Approval safety
+
+The popup shows requesting origin, network, chain ID, genesis, sender, and for deploys: code hash, WASM size, decoded constructor args when they are printable UTF-8, gas, max fee in BBC, max storage deposit, and value.
+
+A request whose `chainId`, `genesisId`, or `network` does not match the wallet's active network is rejected. Mainnet approvals show a warning with chain ID `3149922305` and genesis `738bb68601a098ef8b43da612ea0ffd414ddccbb2d5372c822780c050f2991bd`.
+
+### Example: sign only, then simulate
+
+```js
+const signed = await window.blazar.signTransaction({
+  kind: "deploy",
+  codeHex,
+  argsHex: "",
+  gasLimit: 4000000,
+  maxStorageDeposit: "0"
+});
+await fetch("http://127.0.0.1:8645/rpc", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "bbc_simulate",
+    params: { tx: signed.rawTxHex }
+  })
+});
+```
+
+### Native module calls (`type: "nativeCall"`)
+
+Both `signTransaction` and `signAndSendTransaction` accept allowlisted native module calls with full decode-and-confirm display in the approval popup (arbitrary raw native calls are rejected):
+
+- **Module 5 — Staking Vault:**
+  - `{ type: "nativeCall", module: 5, method: 0, amountBase }` (or `method: "stake"`, `amountBbc`; min 0.01 BBC)
+  - `{ type: "nativeCall", module: 5, method: 1, amountBase }` (or `method: "unstake"`, `amountBbc`)
+  - `{ type: "nativeCall", module: 5, method: 2 }` (or `method: "withdraw"`)
+  - `{ type: "nativeCall", module: 5, method: 3 }` (or `method: "claim"`)
+- **Module 1 — Native Assets APPROVE:**
+  - `{ type: "nativeCall", module: 1, method: 5, assetId, spender, amountBase, expiresAt, maxStorageDeposit }` (or `method: "approve"`; `amountBase: "0"` revokes)
+
+In 0.1.3 `window.blazar.features` includes `"nativeCall"`; `capabilities` is unchanged from 0.1.2 and does not list it.
+
+#### Approval display and limits for native calls
+
+- **APPROVE display:** the confirm popup shows the asset symbol when it can be found in your holdings, the asset ID,
+  the allowance in base units, and the expiry block. When the node's `bbc_getTokenBalances` returns the asset's decimals
+  (from Module 1 INFO), the popup also shows the decimal amount. Otherwise it labels the allowance
+  "base units, decimals unknown" and shows a caution. This is display-only and does not change signing.
+- **APPROVE warnings:** the popup shows a danger banner for an unlimited allowance (amount >= 2^120) and a danger
+  banner for a non-expiring allowance (`expiresAt = 0` with a non-zero amount). dApps should request bounded,
+  expiring approvals (the staking site approves exactly the campaign deposit, expiring at tip + 500 blocks).
+- **Signer allowlist:** the Rust WASM signer enforces the same allowlist as the JavaScript layer:
+  Module 5 methods 0..=3 and Module 1 method 5. Any other `(module, method)` is refused before signing.
+- **STAKE cap exemption:** native Module 5 STAKE is exempt from the beta 10 BBC per-action and 50 BBC per-day amount
+  caps, because staked BBC stays in the user's own staking position (the same treatment as atomic swaps, which always
+  require a human confirmation). The confirm popup is still required and shows the stake amount prominently.
+  The 10 BBC ceilings on the estimated fee, the storage deposit, and their total still apply to STAKE.
+  Those 10/50 BBC amount caps are enforced by the desktop wallet and agent API, not by this interactive Chrome
+  extension; in the extension the exemption only controls the note shown in the approval popup.
+
+
+### Added in 0.1.3 for third-party dapps
+
+#### `requestAccounts()`
+
+EIP-1193-style alias.
+
+- If the site is already connected and the wallet is unlocked, resolves to `[address]` with no popup.
+- If the site is already connected but the wallet is locked, resolves to `[]`. The connection is kept; listen for `accountsChanged` to learn when the user unlocks.
+- If the site is not connected, this is the same as `connect()` (approval popup) and resolves to `[address]`.
+
+`request({ method: "requestAccounts" })` behaves the same way.
+
+#### Events
+
+Register with `window.blazar.on(event, listener)` or the alias `addListener`. Remove with `removeListener(event, listener)` or `removeAllListeners(event?)`.
+
+| Event | Payload | When |
+|---|---|---|
+| `accountsChanged` | `[address]` or `[]` | Connect approved (`[address]`, that origin only); wallet unlocked (`[address]`); wallet created or imported (`[address]`); wallet locked or auto-locked (`[]`); site disconnected or revoked (`[]`). |
+| `chainChanged` | `{ chainId, network, genesisId }` | The user changes the RPC endpoint in settings, or answers the one-time migration notice with Restore Local Node, and the endpoint changes. Version 0.1.3 is mainnet-only (chain id 3149922305, genesis 738bb686...), so the payload always names mainnet; there is no regtest/testnet mode. |
+| `networkChanged` | same as `chainChanged` | Sent together with `chainChanged` (the staking site listens for this name). |
+| `disconnect` | `{ disconnected: true }` | The site calls `disconnect()`, or the user revokes the site in the wallet. |
+
+Event delivery is bound to the origin: the background records each tab id together with the origin that used the provider, drops the record when the tab navigates or closes, and sends every event with `targetOrigin` and `{ frameId: 0 }`. The content script relays an event only when `targetOrigin` equals `window.location.origin` and the page is the top-level frame. So if a tab that used a connected site navigates to another site, the new site does not receive the old site's events.
+
+Lock and auto-lock are also delivered over the content script's `blazar-events` port, which the background accepts only from a top-level frame of this extension and uses only for origins that are connected. On that path the lock notification is sent as a `lock` event `{ locked: true, address: null }` followed by `accountsChanged` `[]`.
+
+`accountsChanged` on an account switch is sent only to origins that have approved the newly active account. Switching to an account a site has not approved does not reveal that account to the site; the site's requests then fail with 4100 ("Active account is not connected to this site...") until the site calls `connect()` and the user approves that account.
+
+Events go only to origins that are connected, and only to top-level pages in tabs that have used the provider. Every tab of the same origin receives them. Other origins never see another site's events, and a site that is not connected receives nothing.
+
+A locked wallet reports `accountsChanged` as `[]` but does **not** remove the site's connection: `isConnected()` stays `true`, and `getAccount()` returns `{ address: null, publicKeyHex: null, locked: true }`: no address is returned while locked. Sites that treat `[]` as a disconnect should re-check `isConnected()` (Blazar Bazaar clears its local session on `[]` and the user can reconnect later).
+
+```js
+window.blazar.on("accountsChanged", (accounts) => { /* [] means locked or disconnected */ });
+window.blazar.on("chainChanged", ({ chainId, network, genesisId }) => { /* re-read state */ });
+window.blazar.on("disconnect", () => { /* clear local session */ });
+```
+
+#### Errors
+
+Rejected promises are `Error` objects with a numeric `code`:
+
+| Code | Meaning |
+|---|---|
+| `4001` | User rejected the request in the approval popup. |
+| `4100` | Not authorized: site not connected, or wallet locked / must be unlocked. |
+| `4200` | Unsupported method. |
+| `4900` | Extension unavailable (for example the extension was reloaded; reload the page). |
+| `4901` | Chain mismatch: the request names a different chain/network, or the node failed the chain-identity check. |
+| `-32002` | A previous submission has an unknown outcome and must be resolved first. |
+| `-32005` | Rate limited: too many approval requests from this site (more than 5 in 30 seconds). |
+| `-32602` | Invalid parameters or transaction shape. |
+| `-32603` | Other internal error (including simulation failures and node errors). |
+
+Client-side timeout (about 5 minutes 15 seconds, longer than the 5-minute approval expiry) rejects with `Error("Blazar Wallet request timed out.")` and no code.
+
+#### Origins, tabs and frames
+
+- The provider is injected into top-level pages on `https://` sites and on `http://localhost` / `http://127.0.0.1`. Requests from iframes are refused.
+- Connections are per origin (scheme + host + port). `https://a.example` and `https://b.example`, or `http://127.0.0.1:8793` and `http://localhost:8794`, are separate connections. All tabs of one origin share the connection.
+- Each signing or connection request opens an approval popup that shows the requesting origin. Nothing is signed without that approval.
+
+#### Minimal integration
+
+```js
+async function getBlazar() {
+  if (window.blazar) return window.blazar;
+  await new Promise((r) => window.addEventListener("blazar#initialized", r, { once: true }));
+  return window.blazar;
+}
+const blazar = await getBlazar();
+const { address, chainId, network } = await blazar.connect();
+const chain = await blazar.getChainInfo(); // { network, chainId, genesisId, bestHeight }
+if (chain.chainId !== 3149922305) throw new Error("Switch to BBC mainnet");
+```
+
+### Multi-account
+
+The wallet can hold several accounts (seed accounts and BBCKEYS1 miner keystore accounts). Sites see only the active account, and only if that account was approved for the site. Switching accounts never grants a site access to the new account silently.
+
+### Networks
+
+Version 0.1.3 accepts only BBC mainnet: chain id 3149922305 and genesis `738bb68601a098ef8b43da612ea0ffd414ddccbb2d5372c822780c050f2991bd`, checked on every node. There is no regtest or testnet mode.
+
+### Selecting a network
+
+The only choice available is the RPC preset: Public RPC or Local Node (or another HTTPS RPC for mainnet). Changing the endpoint sends `chainChanged` and `networkChanged` with the pinned mainnet chain id and genesis to connected origins. Settings requests that select another network are refused with `Invalid network selection: Blazar Wallet supports only BBC mainnet (chain ID 3149922305).` and save nothing. Dapps cannot switch chains: unsupported switching methods return 4200, and a transaction naming another chain is refused with 4901 before an approval opens.
 
 ---
 
