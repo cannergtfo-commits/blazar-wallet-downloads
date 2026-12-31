@@ -1,7 +1,7 @@
 /**
- * TypeScript types for the Blazar Wallet Chrome extension provider (window.blazar), version 0.1.3.
+ * TypeScript types for the Blazar Wallet Chrome extension provider (window.blazar), version 0.1.4.
  * Beta · AI security-reviewed, not yet independently audited.
- * Derived from dist/inpage.js, dist/content.js and dist/background.js of the 0.1.3 build.
+ * Derived from dist/inpage.js, dist/content.js and dist/background.js of the 0.1.4 build.
  */
 
 export type Hex = string;
@@ -50,6 +50,9 @@ export interface TransactionStatusResult {
   tx: null | { txid: Hex; height: number | null; confirmations: number; raw: Hex; [k: string]: unknown };
   /** Node bbc_getReceipt result ({ txid, status: "success" | "failed", gas_used, events, ... }) or null. */
   receipt: null | { txid: Hex; status: string; gas_used: number; events: unknown[]; [k: string]: unknown };
+  status: "found" | "not_found" | "rpc_error";
+  /** Present when status is "rpc_error". */
+  error?: { code: -32603; message: string };
 }
 
 export interface GameLoginParams {
@@ -153,6 +156,8 @@ export interface SignedTxResult {
 
 export interface SentTxResult extends SignedTxResult {
   simulation: unknown;
+  submission?: "unknown" | "found_after_error";
+  warning?: string;
 }
 
 export interface LockEventPayload {

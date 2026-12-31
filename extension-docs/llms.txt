@@ -1,10 +1,10 @@
-# Blazar Wallet Chrome extension: agent integration reference (0.1.3)
+# Blazar Wallet Chrome extension: agent integration reference (0.1.4)
 
 Beta · AI security-reviewed, not yet independently audited.
 
 The public Chrome Web Store version may lag this build. Check `window.blazar.version`.
 Human guide: `DEVELOPERS.md`. Provider reference: `PROVIDER.md`. Types: `blazar-provider.d.ts`. Example: `examples/minimal-dapp/index.html`.
-Source of truth: the extension 0.1.3 build (background.js sha256 26112cc8…34ae).
+Source of truth: the extension 0.1.4 build (background.js sha256 5b2b3840…ad70).
 
 ## Environment
 
@@ -19,7 +19,7 @@ Source of truth: the extension 0.1.3 build (background.js sha256 26112cc8…34ae
 ```ts
 window.blazar = {
   isBlazar: true,
-  version: "0.1.3",
+  version: "0.1.4",
   features: ["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin", "deploy", "signOnly", "nativeCall"],
   capabilities: ["transfer", "assetTransfer", "contractCall", "nftTransfer", "gameLogin"],
   request({ method, params }): Promise<any>,
@@ -30,7 +30,7 @@ window.blazar = {
 }
 ```
 
-Errors: every failure rejects with `Error`; most have a numeric `code` (see Errors worth handling). The client-side timeout has no code.
+Errors: every failure rejects with `Error` and has a numeric `code` (see Errors worth handling). The client-side timeout uses `-32603`.
 
 ## Methods
 
@@ -44,7 +44,7 @@ Errors: every failure rejects with `Error`; most have a numeric `code` (see Erro
 | `getAccount()` | – | `{ address, publicKeyHex: string\|null, locked }` | yes | no |
 | `getBalance()` | – | `{ baseUnits /* spendable */, formatted, raw }` | yes | no |
 | `getAssetBalances()` | – | `[{ assetId, balanceBase, decimals, verifiedSymbol: "QK"\|null, raw }]` (max 50; [] on node error) | yes | no |
-| `getTransactionStatus(txid)` | 64-hex | `{ txid, tx: object\|null, receipt: object\|null }` | yes | no |
+| `getTransactionStatus(txid)` | 64-hex | `{ txid, tx: object\|null, receipt: object\|null, status: "found"\|"not_found"\|"rpc_error", error? }` | yes | no |
 | `signGameLogin(p)` | `{ gameId, nonce, ttlSecs?, issuedHeight?, expiresHeight? }` | `{ address, publicKeyHex, signatureHex, context: "BBC-GAME-SESSION/v1", issuedHeight, expiresHeight, ttlSecs }` | yes | yes |
 | `signMessage(m)` | string \| byte[] | `{ signatureHex, publicKeyHex, address, context: "BBC/v1/wallet-message" }` | yes | yes |
 | `signTransaction(tx)` | tx object | `{ rawTxHex, signedTxHex, txid, sender, feeMaxBase }` (not broadcast) | yes | yes |
@@ -75,7 +75,7 @@ Common optional: `gasLimit` (int 1..30000000, treated as a minimum), `validUntil
 { type: "contractCall", contract: "bbc1q…", entry: "claim", argsHex: "…", valueBase: "0", maxStorageDeposit: "0", gasLimit: 1200000 }
 ```
 
-`signAndSendTransaction` simulates before broadcast; failure → `Transaction simulation failed: <reason>`, nothing sent. A txid means accepted by the node, not confirmed. Poll `getTransactionStatus`; `receipt.status` is `"success"` or `"failed"`; `tx.confirmations` counts confirmations.
+`signAndSendTransaction` simulates before broadcast; simulation failure → usually code `3` with a fixed message (or a specific code for insufficient funds or a stale transaction), nothing sent. A txid means accepted by the node, not confirmed. Poll `getTransactionStatus`; `receipt.status` is `"success"` or `"failed"`; `tx.confirmations` counts confirmations.
 
 ## Gas and fees
 
@@ -125,11 +125,11 @@ blazar.on("chainChanged", p => {});   // p = { chainId, network, genesisId }
 blazar.on("networkChanged", p => {}); // same as chainChanged
 blazar.on("disconnect", p => {});     // p = { disconnected: true }
 ```
-Only connected origins, top-level frames. See PROVIDER.md for details. Clear sessions on lock/accountsChanged/disconnect.
+Only connected origins, top-level frames, in every registered tab of that origin (up to 100 tracked tabs). See PROVIDER.md for details. Clear sessions on lock/accountsChanged/disconnect.
 
 ## Errors worth handling
 
-Codes: `4001` user rejected; `4100` not authorized (not connected, or locked); `4200` unsupported method; `4900` extension unavailable; `4901` chain mismatch; `-32002` previous submission has unknown outcome; `-32005` rate limited; `-32602` invalid parameters; `-32603` other internal error.
+Codes: `3` transaction simulation failed; `4001` user rejected; `4100` not authorized (not connected, or locked); `4200` unsupported method; `4900` extension unavailable; `4901` chain or state mismatch; `-32002` previous submission has unknown outcome; `-32005` rate limited; `-32602` invalid parameters; `-32603` other internal or RPC error; `-32001` BBC RPC unavailable; `-32003` broadcast refused; `-32011` invalid nonce or stale transaction; `-32012` insufficient funds or asset balance. Since 0.1.4, node, network and unexpected internal errors use fixed messages; see the error tables in PROVIDER.md.
 
 - `Site is not connected. Call window.blazar.connect() first.`
 - `Another approval request is already pending.`
@@ -138,7 +138,7 @@ Codes: `4001` user rejected; `4100` not authorized (not connected, or locked); `
 - `Approval request expired (5-minute timeout).`
 - `Dapp requests are only accepted from a top-level page frame.`
 - `Blazar Wallet extension unavailable.` (extension reloaded; refresh page)
-- `Transaction simulation failed: GasLimitTooLow` (gas too low; raise `gasLimit` for contract calls)
+- `Transaction simulation failed: gas limit too low. Nothing was broadcast.` (gas too low; raise `gasLimit` for contract calls)
 - `Transaction validUntil is too close or already expired.`
 - `Estimated fee exceeds wallet safety ceiling (10 BBC).`
 - Node-side, seen during integration: `unknown param` (bbc_call needs `address`, not `contract`), `BadEntry` (entry name not exported by the contract). Both were fixed in the extension; they matter for direct node calls.
